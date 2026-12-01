@@ -19,4 +19,12 @@ def process_wokeypad(
     if data:
         _LOGGER.debug("data: %s", data.hex())
 
-    return {"battery": data[2] & 0b01111111, "attempt_state": mfr_data[6]}
+    result: dict[str, bool | int | None] = {
+        "battery": data[2] & 0b01111111,
+        "attempt_state": mfr_data[6],
+    }
+    if len(mfr_data) >= 9:
+        # Same alarm byte and bits as the Keypad Vision.
+        result["lockout_alarm"] = bool(mfr_data[8] & 0b00000001)
+        result["tamper_alarm"] = bool(mfr_data[8] & 0b00000010)
+    return result

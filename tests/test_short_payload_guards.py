@@ -151,6 +151,12 @@ def test_process_wokeypad_short(data, mfr_data):
     assert out == {"battery": None, "attempt_state": None}
 
 
+@pytest.mark.parametrize("mfr_data", [b"\x00" * 7, b"\x00" * 8])
+def test_process_wokeypad_no_alarm_byte(mfr_data):
+    out = process_wokeypad(b"y\x00d", mfr_data)
+    assert out == {"battery": 100, "attempt_state": 0}
+
+
 @pytest.mark.parametrize("data", [None, EMPTY, b"\x00\x00\x00"])
 def test_process_wohumidifier_short_data(data):
     out = process_wohumidifier(data, None)
