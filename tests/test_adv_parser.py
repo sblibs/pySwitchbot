@@ -1573,7 +1573,12 @@ def test_parse_advertisement_data_keypad():
     assert result == SwitchBotAdvertisement(
         address="aa:bb:cc:dd:ee:ff",
         data={
-            "data": {"attempt_state": 143, "battery": 100},
+            "data": {
+                "attempt_state": 143,
+                "battery": 100,
+                "lockout_alarm": False,
+                "tamper_alarm": False,
+            },
             "isEncrypted": False,
             "model": "y",
             "modelFriendlyName": "Keypad",
@@ -1584,6 +1589,29 @@ def test_parse_advertisement_data_keypad():
         rssi=-67,
         active=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("mfr_tail", "lockout_alarm", "tamper_alarm"),
+    [
+        (b"\x12d\x00\x00\x00\x00", False, False),
+        (b"\x13d\x02\x00\x00\x00", False, True),
+        (b")d\x01\x10\x00\x00", True, False),
+    ],
+)
+def test_parse_advertisement_data_keypad_alarms(
+    mfr_tail: bytes, lockout_alarm: bool, tamper_alarm: bool
+) -> None:
+    """Test the keypad's lockout and tamper alarms, captured from a Keypad Touch."""
+    ble_device = generate_ble_device("aa:bb:cc:dd:ee:ff", "any")
+    adv_data = generate_advertisement_data(
+        manufacturer_data={2409: b"\xeb\x13\x02\xe6#\x0f" + mfr_tail},
+        service_data={"0000fd3d-0000-1000-8000-00805f9b34fb": b"y\x00d"},
+        rssi=-67,
+    )
+    result = parse_advertisement_data(ble_device, adv_data, SwitchbotModel.KEYPAD)
+    assert result.data["data"]["lockout_alarm"] is lockout_alarm
+    assert result.data["data"]["tamper_alarm"] is tamper_alarm
 
 
 def test_leak_active():
