@@ -19,7 +19,7 @@ from .adv_parsers.bulb import process_color_bulb
 from .adv_parsers.ceiling_light import process_woceiling
 from .adv_parsers.climate_panel import process_climate_panel
 from .adv_parsers.contact import process_wocontact
-from .adv_parsers.curtain import process_wocurtain
+from .adv_parsers.curtain import process_curtain_4, process_wocurtain
 from .adv_parsers.fan import (
     process_circulator_fan_pro,
     process_fan,
@@ -924,6 +924,12 @@ SUPPORTED_TYPES: dict[str | bytes, SwitchbotSupportedType] = {
         "modelName": SwitchbotModel.LOCK_VISION,
         "modelFriendlyName": "Lock Vision",
         "func": process_locklite,
+        "manufacturer_id": 2409,
+    },
+    b"\x00\x10\xc8\xe0": {
+        "modelName": SwitchbotModel.CURTAIN_4,
+        "modelFriendlyName": "Curtain 4",
+        "func": process_curtain_4,
         "manufacturer_id": 2409,
     },
     b"\x00\x10\xff\x90": {

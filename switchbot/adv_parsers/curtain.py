@@ -3,6 +3,21 @@
 from __future__ import annotations
 
 
+def process_curtain_4(
+    _data: bytes | None, mfr_data: bytes | None
+) -> dict[str, bool | int]:
+    """Parse Curtain 4 battery and movement from manufacturer data."""
+    if not mfr_data or len(mfr_data) < 14:
+        return {}
+
+    position = min(mfr_data[8] & 0x7F, 100)
+    return {
+        "battery": mfr_data[12] & 0x7F,
+        "inMotion": bool(mfr_data[8] & 0x80),
+        "position": 100 - position,
+    }
+
+
 def process_wocurtain(
     data: bytes | None, mfr_data: bytes | None, reverse: bool = True
 ) -> dict[str, bool | int]:

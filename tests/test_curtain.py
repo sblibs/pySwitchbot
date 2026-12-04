@@ -3,7 +3,14 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from bleak.backends.device import BLEDevice
 
-from switchbot import SwitchBotAdvertisement, SwitchbotModel, parse_advertisement_data
+from switchbot import (
+    SwitchBotAdvertisement,
+    SwitchbotCurtain4,
+    SwitchbotModel,
+    SwitchbotOperationError,
+    parse_advertisement_data,
+)
+from switchbot.adv_parsers.curtain import process_curtain_4
 from switchbot.devices import curtain
 from switchbot.devices.base_cover import COVER_EXT_SUM_KEY
 
@@ -444,6 +451,112 @@ def parse_curtain_advertisement(
 CURTAIN3_PASSIVE_MFR_DATA = b"\xaa\xbb\xcc\xdd\xee\xff\x07\x03S\x11\x04\x01d"
 CURTAIN3_ACTIVE_MFR_DATA = b"\xcf;Zwu\x0c\x19\x0b\x00\x11D\x006"
 CURTAIN3_SERVICE_DATA = b"{\xc06\x00\x11D"
+
+
+@pytest.fixture
+def curtain_4_device():
+    return SwitchbotCurtain4(
+        generate_ble_device("aa:bb:cc:dd:ee:ff", "Curtain 4"),
+        key_id="01",
+        encryption_key="00" * 16,
+    )
+
+
+@pytest.mark.parametrize(
+    ("position_byte", "position", "moving"), [(0x64, 0, False), (0xB2, 50, True)]
+)
+def test_curtain_4_advertisement(curtain_4_device, position_byte, position, moving):
+    """Parse the Curtain 4 product ID and the state in its advertisement."""
+    adv_data = generate_advertisement_data(
+        manufacturer_data={
+            2409: bytes.fromhex(f"aabbccddeeff590b{position_byte:02x}1104204e8a")
+        },
+        service_data={
+            "0000fd3d-0000-1000-8000-00805f9b34fb": bytes.fromhex("004e0010c8e0")
+        },
+        rssi=-61,
+    )
+
+    parsed = parse_advertisement_data(curtain_4_device._device, adv_data)
+
+    assert parsed is not None
+    assert parsed.data["modelName"] == SwitchbotModel.CURTAIN_4
+    assert parsed.data["modelFriendlyName"] == "Curtain 4"
+    curtain_4_device.update_from_advertisement(parsed)
+    assert curtain_4_device.get_position() == position
+    assert curtain_4_device.get_battery_percent() == 78
+    assert curtain_4_device.is_moving() is moving
+
+
+@pytest.mark.parametrize("manufacturer_data", [None, bytes(13)])
+def test_curtain_4_incomplete_advertisement(manufacturer_data):
+    assert process_curtain_4(None, manufacturer_data) == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("position", "argument"), [(0, "64"), (15, "55"), (100, "00")])
+async def test_curtain_4_position_command(curtain_4_device, position, argument):
+    curtain_4_device._send_command = AsyncMock(return_value=b"\x01")
+
+    assert await curtain_4_device.set_position(position)
+    curtain_4_device._send_command.assert_awaited_once_with(
+        f"570f45010101{argument}", retry=0
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "command"),
+    [
+        ("open", "570f4501010100"),
+        ("close", "570f4501010164"),
+        ("stop", "570f45010001"),
+    ],
+)
+async def test_curtain_4_cover_command(curtain_4_device, action, command):
+    curtain_4_device._send_command = AsyncMock(return_value=b"\x01")
+
+    assert await getattr(curtain_4_device, action)()
+    curtain_4_device._send_command.assert_awaited_once_with(command, retry=0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("position", [-1, 101])
+async def test_curtain_4_rejects_out_of_range_position(curtain_4_device, position):
+    curtain_4_device._send_command = AsyncMock()
+
+    with pytest.raises(ValueError, match="between 0 and 100"):
+        await curtain_4_device.set_position(position)
+    curtain_4_device._send_command.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_curtain_4_basic_info(curtain_4_device):
+    curtain_4_device._send_command = AsyncMock(
+        return_value=bytes.fromhex("014e0601f0046400")
+    )
+
+    assert await curtain_4_device.get_basic_info() == {
+        "battery": 78,
+        "firmware": 0.6,
+        "position": 0,
+        "inMotion": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_curtain_4_basic_info_rejected(curtain_4_device):
+    curtain_4_device._send_command = AsyncMock(return_value=b"\x02")
+
+    assert await curtain_4_device.get_basic_info() is None
+
+
+@pytest.mark.asyncio
+async def test_curtain_4_basic_info_truncated(curtain_4_device):
+    curtain_4_device._send_command = AsyncMock(return_value=b"\x01\x4e")
+
+    with pytest.raises(SwitchbotOperationError, match="Unexpected Curtain 4 status"):
+        await curtain_4_device.get_basic_info()
 
 
 def test_service_data_replaces_fallback_model():
