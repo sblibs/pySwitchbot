@@ -3,7 +3,12 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from bleak.backends.device import BLEDevice
 
-from switchbot import SwitchBotAdvertisement, SwitchbotModel, parse_advertisement_data
+from switchbot import (
+    SwitchBotAdvertisement,
+    SwitchbotCurtain4,
+    SwitchbotModel,
+    parse_advertisement_data,
+)
 from switchbot.devices import curtain
 from switchbot.devices.base_cover import COVER_EXT_SUM_KEY
 
@@ -444,6 +449,70 @@ def parse_curtain_advertisement(
 CURTAIN3_PASSIVE_MFR_DATA = b"\xaa\xbb\xcc\xdd\xee\xff\x07\x03S\x11\x04\x01d"
 CURTAIN3_ACTIVE_MFR_DATA = b"\xcf;Zwu\x0c\x19\x0b\x00\x11D\x006"
 CURTAIN3_SERVICE_DATA = b"{\xc06\x00\x11D"
+
+
+def test_curtain_4_advertisement():
+    """Parse the Curtain 4 product ID and the state in its advertisement."""
+    address = "aa:bb:cc:dd:ee:ff"
+    ble_device = generate_ble_device(address, "any")
+    adv_data = generate_advertisement_data(
+        manufacturer_data={2409: bytes.fromhex("aabbccddeeff590b641104204e8a")},
+        service_data={
+            "0000fd3d-0000-1000-8000-00805f9b34fb": bytes.fromhex("004e0010c8e0")
+        },
+        rssi=-61,
+    )
+
+    parsed = parse_advertisement_data(ble_device, adv_data)
+
+    assert parsed is not None
+    assert parsed.data["modelName"] == SwitchbotModel.CURTAIN_4
+    assert parsed.data["modelFriendlyName"] == "Curtain 4"
+    assert parsed.data["data"] == {"position": 0, "battery": 78, "inMotion": False}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("position", "argument"), [(0, "64"), (15, "55"), (100, "00")])
+async def test_curtain_4_position_command(position, argument):
+    device = SwitchbotCurtain4(
+        generate_ble_device("aa:bb:cc:dd:ee:ff", "Curtain 4"),
+        key_id="01",
+        encryption_key="00" * 16,
+    )
+    device._send_command = AsyncMock(return_value=b"\x01")
+
+    assert await device.set_position(position)
+    device._send_command.assert_awaited_once_with(f"570f45010101{argument}", retry=0)
+
+
+@pytest.mark.asyncio
+async def test_curtain_4_stop_command():
+    device = SwitchbotCurtain4(
+        generate_ble_device("aa:bb:cc:dd:ee:ff", "Curtain 4"),
+        key_id="01",
+        encryption_key="00" * 16,
+    )
+    device._send_command = AsyncMock(return_value=b"\x01")
+
+    assert await device.stop()
+    device._send_command.assert_awaited_once_with("570f45010001", retry=0)
+
+
+@pytest.mark.asyncio
+async def test_curtain_4_basic_info():
+    device = SwitchbotCurtain4(
+        generate_ble_device("aa:bb:cc:dd:ee:ff", "Curtain 4"),
+        key_id="01",
+        encryption_key="00" * 16,
+    )
+    device._send_command = AsyncMock(return_value=bytes.fromhex("014e0601f0046400"))
+
+    assert await device.get_basic_info() == {
+        "battery": 78,
+        "firmware": 0.6,
+        "position": 0,
+        "inMotion": False,
+    }
 
 
 def test_service_data_replaces_fallback_model():
