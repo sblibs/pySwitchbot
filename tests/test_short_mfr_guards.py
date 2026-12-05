@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from switchbot.adv_parsers.contact import process_wocontact
+from switchbot.adv_parsers.curtain_track4 import process_wocurtain_track4
 from switchbot.adv_parsers.leak import process_leak
 from switchbot.adv_parsers.presence_sensor import process_presence_sensor
 
@@ -74,3 +75,14 @@ def test_process_wocontact_uses_data_when_mfr_missing() -> None:
     assert result["contact_timeout"] is True
     assert result["is_light"] is True
     assert result["button_count"] == 2
+
+
+@pytest.mark.parametrize(
+    "mfr_data",
+    [None, b"", b"\x00" * 8, b"\x00" * 12],
+)
+def test_process_wocurtain_track4_short_mfr_returns_empty(
+    mfr_data: bytes | None,
+) -> None:
+    """Curtain Track 4 parser must not crash when mfr_data is shorter than 13 bytes."""
+    assert process_wocurtain_track4(None, mfr_data) == {}
