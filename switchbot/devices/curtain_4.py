@@ -4,6 +4,7 @@ from ..const import SwitchbotModel
 from .device import SwitchbotEncryptedDevice, SwitchbotOperationError
 
 SET_POSITION_COMMAND = "570f45010101"
+QUIETDRIFT_POSITION_COMMAND = "570f4501040101"
 STOP_COMMAND = "570f45010001"
 
 
@@ -34,23 +35,22 @@ class SwitchbotCurtain4(SwitchbotEncryptedDevice):
             "inMotion": bool(result[5] & 0x43),
         }
 
-    async def open(self) -> bool:
-        return await self.set_position(100)
+    async def open(self, *, quietdrift: bool = False) -> bool:
+        return await self.set_position(100, quietdrift=quietdrift)
 
-    async def close(self) -> bool:
-        return await self.set_position(0)
+    async def close(self, *, quietdrift: bool = False) -> bool:
+        return await self.set_position(0, quietdrift=quietdrift)
 
     async def stop(self) -> bool:
         """Stop the curtain at its current position."""
         return await self._send_movement_command(STOP_COMMAND)
 
-    async def set_position(self, position: int) -> bool:
-        """Move to a percentage open."""
+    async def set_position(self, position: int, *, quietdrift: bool = False) -> bool:
+        """Move to a percentage open, optionally using QuietDrift."""
         if not 0 <= position <= 100:
             raise ValueError("Position must be between 0 and 100")
-        return await self._send_movement_command(
-            f"{SET_POSITION_COMMAND}{100 - position:02x}"
-        )
+        command = QUIETDRIFT_POSITION_COMMAND if quietdrift else SET_POSITION_COMMAND
+        return await self._send_movement_command(f"{command}{100 - position:02x}")
 
     async def _send_movement_command(self, command: str) -> bool:
         result = await self._send_command(command, retry=0)

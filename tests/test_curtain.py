@@ -521,6 +521,22 @@ async def test_curtain_4_cover_command(curtain_4_device, action, command):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "kwargs", "command"),
+    [
+        ("open", {}, "570f450104010100"),
+        ("close", {}, "570f450104010164"),
+        ("set_position", {"position": 92}, "570f450104010108"),
+    ],
+)
+async def test_curtain_4_quietdrift_command(curtain_4_device, action, kwargs, command):
+    curtain_4_device._send_command = AsyncMock(return_value=b"\x01")
+
+    assert await getattr(curtain_4_device, action)(quietdrift=True, **kwargs)
+    curtain_4_device._send_command.assert_awaited_once_with(command, retry=0)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("position", [-1, 101])
 async def test_curtain_4_rejects_out_of_range_position(curtain_4_device, position):
     curtain_4_device._send_command = AsyncMock()
