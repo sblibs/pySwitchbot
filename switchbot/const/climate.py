@@ -43,7 +43,12 @@ class SmartThermostatRadiatorMode(Enum):
 
     @classmethod
     def get_mode_name(cls, mode_value: int) -> str:
-        return cls(mode_value).lname
+        # Mode bits come straight off the advertisement; a reserved value or a
+        # foreign device colliding on the model bytes can exceed the enum.
+        try:
+            return cls(mode_value).lname
+        except ValueError:
+            return "unknown"
 
     @classmethod
     def get_valid_modes(cls) -> list[str]:
