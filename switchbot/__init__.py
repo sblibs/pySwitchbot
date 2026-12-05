@@ -55,7 +55,7 @@ from .devices.blind_tilt import SwitchbotBlindTilt
 from .devices.bot import Switchbot
 from .devices.bulb import SwitchbotBulb
 from .devices.ceiling_light import SwitchbotCeilingLight
-from .devices.curtain import SwitchbotCurtain
+from .devices.curtain import SwitchbotCurtain, SwitchbotCurtainTrack4
 from .devices.device import (
     SwitchbotDevice,
     SwitchbotEncryptedDevice,
@@ -154,6 +154,7 @@ __all__ = [
     "SwitchbotCeilingLight",
     "SwitchbotCirculatorFanPro",
     "SwitchbotCurtain",
+    "SwitchbotCurtainTrack4",
     "SwitchbotDevice",
     "SwitchbotEInkPhotoMagnet",
     "SwitchbotEncryptedDevice",
