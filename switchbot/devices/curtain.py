@@ -5,9 +5,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..const import SwitchbotModel
 from ..models import SwitchBotAdvertisement
 from .base_cover import COVER_COMMAND, COVER_EXT_SUM_KEY, SwitchbotBaseCover
-from .device import REQ_HEADER, update_after_operation
+from .device import REQ_HEADER, SwitchbotEncryptedDevice, update_after_operation
 
 # For second element of open and close arrs we should add two bytes i.e. ff00
 # First byte [ff] stands for speed (00 or ff - normal, 01 - slow) *
@@ -178,3 +179,19 @@ class SwitchbotCurtain(SwitchbotBaseCover):
             }
 
         return self.ext_info_sum
+
+
+class SwitchbotCurtainTrack4(SwitchbotEncryptedDevice, SwitchbotCurtain):
+    """
+    Representation of a Switchbot Curtain Track 4.
+
+    Protocol-identical to Curtain 3 (same GATT service/characteristics,
+    same command bytes, same advertisement layout, verified against real
+    hardware) except it requires the Curtain-3-style encryption handshake.
+    Relying on cooperative `super()` chaining through the MRO
+    (SwitchbotEncryptedDevice before SwitchbotCurtain) is enough to route
+    every inherited command through the encrypted `_send_command` - no
+    overrides needed here.
+    """
+
+    _model = SwitchbotModel.CURTAIN_TRACK_4
