@@ -35,5 +35,7 @@ def process_wocurtain_track4(
         "inMotion": False,
         "position": (100 - position) if reverse else position,
         "deviceChain": mfr_data[9] & 0b00001111,
-        "extendedBattery": bool(mfr_data[13] & 0b10000000) if len(mfr_data) > 13 else False,
+        "extendedBattery": bool(mfr_data[13] & 0b10000000)
+        if len(mfr_data) > 13
+        else False,
     }
