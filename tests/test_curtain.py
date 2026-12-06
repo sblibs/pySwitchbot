@@ -547,17 +547,26 @@ async def test_curtain_4_rejects_out_of_range_position(curtain_4_device, positio
 
 
 @pytest.mark.asyncio
-async def test_curtain_4_basic_info(curtain_4_device):
+@pytest.mark.parametrize(
+    ("reply", "calibrated"),
+    [("014e0601f0046400", True), ("014e0601f0006400", False)],
+)
+async def test_curtain_4_basic_info(curtain_4_device, reply, calibrated):
     curtain_4_device._send_command = AsyncMock(
-        return_value=bytes.fromhex("014e0601f0046400")
+        side_effect=[bytes.fromhex(reply), b"\x02"]
     )
 
+    assert curtain_4_device.is_calibrated() is None
     assert await curtain_4_device.get_basic_info() == {
         "battery": 78,
         "firmware": 0.6,
         "position": 0,
         "inMotion": False,
+        "calibrated": calibrated,
     }
+    assert curtain_4_device.is_calibrated() is calibrated
+    assert await curtain_4_device.get_basic_info() is None
+    assert curtain_4_device.is_calibrated() is calibrated
 
 
 @pytest.mark.asyncio
@@ -565,6 +574,7 @@ async def test_curtain_4_basic_info_rejected(curtain_4_device):
     curtain_4_device._send_command = AsyncMock(return_value=b"\x02")
 
     assert await curtain_4_device.get_basic_info() is None
+    assert curtain_4_device.is_calibrated() is None
 
 
 @pytest.mark.asyncio

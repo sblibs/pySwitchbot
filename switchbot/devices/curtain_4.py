@@ -12,6 +12,7 @@ class SwitchbotCurtain4(SwitchbotEncryptedDevice):
     """Control a Curtain 4 using its account-provisioned Bluetooth key."""
 
     _model = SwitchbotModel.CURTAIN_4
+    _calibrated: bool | None = None
 
     def get_position(self) -> int | None:
         """Return the advertised percentage open."""
@@ -21,18 +22,25 @@ class SwitchbotCurtain4(SwitchbotEncryptedDevice):
         """Return advertised movement state."""
         return self._get_adv_value("inMotion")
 
+    def is_calibrated(self) -> bool | None:
+        """Return the last calibration reading, or None before a successful read."""
+        return self._calibrated
+
     async def get_basic_info(self) -> dict[str, bool | float | int] | None:
-        """Read battery, firmware, and position over the encrypted connection."""
+        """Read motor status over the encrypted connection."""
         result = await self._get_basic_info()
         if not self._check_command_result(result, 0, {1}):
             return None
         if len(result) != 8:
             raise SwitchbotOperationError("Unexpected Curtain 4 status length")
+        # Curtain 4 uses the same basic status calibration bit as Curtain 3.
+        self._calibrated = bool(result[5] & 0x04)
         return {
             "battery": result[1],
             "firmware": result[2] / 10.0,
             "position": 100 - min(result[6], 100),
             "inMotion": bool(result[5] & 0x43),
+            "calibrated": self._calibrated,
         }
 
     async def open(self, *, quietdrift: bool = False) -> bool:
