@@ -4,6 +4,9 @@ import pytest
 from bleak.backends.device import BLEDevice
 
 from switchbot import SwitchBotAdvertisement
+from switchbot.adv_parsers.smart_thermostat_radiator import (
+    process_smart_thermostat_radiator,
+)
 from switchbot.const.climate import ClimateAction, ClimateMode
 from switchbot.const.climate import SmartThermostatRadiatorMode as STRMode
 from switchbot.devices.device import SwitchbotOperationError
@@ -237,3 +240,22 @@ async def test_thermostat_idle_action() -> None:
         {"target_temperature": 20.0, "temperature": 20.4},
     )
     assert device_in_band.hvac_action == ClimateAction.HEATING
+
+
+def test_get_mode_name_unknown_value() -> None:
+    """Out-of-range mode bits must not raise (reserved value / foreign device)."""
+    assert STRMode.get_mode_name(0) == "schedule"
+    assert STRMode.get_mode_name(5) == "boost"
+    assert STRMode.get_mode_name(6) == "unknown"
+    assert STRMode.get_mode_name(10) == "unknown"
+    assert STRMode.get_mode_name(15) == "unknown"
+
+
+def test_parse_advertisement_with_unknown_mode_bits() -> None:
+    """A non-SwitchBot advertisement colliding on the model bytes must not crash."""
+    # Real capture: Govee H6099 reusing mfr id 2409; mfr_data[11]=0xA5 -> last_mode 10
+    service_data = b"\x00 B\x00\x116@"
+    mfr_data = b"\xb0\x1eA\x96o\xbc\x00\xffk\x06\xcf\xa5\xc2"
+    result = process_smart_thermostat_radiator(service_data, mfr_data)
+    assert result["last_mode"] == "unknown"
+    assert result["mode"] == "boost"  # mfr_data[11]=0xA5 -> 0xA5 & 0x07 = 5
