@@ -22,6 +22,9 @@ def create_device_for_command_testing(
         make_advertisement_data(ble_device, adv_info, init_data)
     )
     device._send_command = AsyncMock()
+    device._get_basic_info = AsyncMock(
+        return_value=b"\x016\x07\x01\x00\x00\x04\x00\xde\x18\xa5\x00\x00\x00\x00\x00\x00"
+    )
     device._check_command_result = MagicMock()
     device.update = AsyncMock()
     return device
@@ -253,6 +256,24 @@ async def test_set_image_with_valid_index() -> None:
     ):
         await device.set_image(1)
         device._send_command.assert_awaited_with(COMMAND_SET_IMAGE.format("14"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"\x04",  # real hardware: device NACKs 5702 with status byte 0x04
+        b"\x04\x43\x49\x00",
+        b"\x01",  # success marker but truncated header
+        b"\x01\x36\x07\x01\x00\x00\x04",  # header ok, total=4 but no image bytes
+        b"\x00",
+        b"",
+    ],
+)
+async def test_get_basic_info_short_or_nack_returns_none(payload: bytes) -> None:
+    device = create_device_for_command_testing(ART_FRAME_INFO)
+    device._get_basic_info = AsyncMock(return_value=payload)
+    assert await device.get_basic_info() is None
 
 
 def test_default_model_classvar() -> None:
