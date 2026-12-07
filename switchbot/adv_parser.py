@@ -932,6 +932,12 @@ SUPPORTED_TYPES: dict[str | bytes, SwitchbotSupportedType] = {
         "func": process_curtain_4,
         "manufacturer_id": 2409,
     },
+    b"\x01\x10\xc8\xe0": {
+        "modelName": SwitchbotModel.CURTAIN_4,
+        "modelFriendlyName": "Curtain 4",
+        "func": process_curtain_4,
+        "manufacturer_id": 2409,
+    },
     b"\x00\x10\xff\x90": {
         "modelName": SwitchbotModel.LOCK_PRO_WIFI,
         "modelFriendlyName": "Lock Pro Wifi",

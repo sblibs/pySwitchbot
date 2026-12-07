@@ -486,9 +486,48 @@ def test_curtain_4_advertisement(curtain_4_device, position_byte, position, movi
     assert curtain_4_device.get_position() == position
     assert curtain_4_device.get_battery_percent() == 78
     assert curtain_4_device.is_moving() is moving
+    assert curtain_4_device.is_calibrated() is True
+    assert parsed.data["data"]["groupMaster"] is True
 
 
-@pytest.mark.parametrize("manufacturer_data", [None, bytes(13)])
+@pytest.mark.parametrize("mode", [0x00, 0x01])
+def test_curtain_4_track_advertisement(curtain_4_device, mode):
+    """Recognize the Track 4 capture from ElectroAttacks in both modes."""
+    adv_data = generate_advertisement_data(
+        manufacturer_data={2409: bytes.fromhex("010203040506be09001104204a89")},
+        service_data={
+            "0000fd3d-0000-1000-8000-00805f9b34fb": bytes.fromhex(
+                f"00204a{mode:02x}10c8e0"
+            )
+        },
+    )
+    parsed = parse_advertisement_data(curtain_4_device._device, adv_data)
+
+    assert parsed is not None
+    assert parsed.data["modelName"] == SwitchbotModel.CURTAIN_4
+    assert parsed.data["data"] == {
+        "calibration": True,
+        "groupMaster": False,
+        "battery": 74,
+        "inMotion": False,
+        "position": 100,
+        "deviceChain": 1,
+        "extendedBattery": True,
+    }
+
+
+def test_curtain_4_advertisement_without_extended_battery_byte():
+    assert process_curtain_4(None, bytes.fromhex("010203040506be00001904204a")) == {
+        "calibration": False,
+        "groupMaster": False,
+        "battery": 74,
+        "inMotion": False,
+        "position": 100,
+        "deviceChain": 9,
+    }
+
+
+@pytest.mark.parametrize("manufacturer_data", [None, bytes(12)])
 def test_curtain_4_incomplete_advertisement(manufacturer_data):
     assert process_curtain_4(None, manufacturer_data) == {}
 
@@ -557,6 +596,16 @@ async def test_curtain_4_basic_info(curtain_4_device, reply, calibrated):
     )
 
     assert curtain_4_device.is_calibrated() is None
+    adv_data = generate_advertisement_data(
+        manufacturer_data={2409: bytes.fromhex("aabbccddeeff590b641104204e8a")},
+        service_data={
+            "0000fd3d-0000-1000-8000-00805f9b34fb": bytes.fromhex("004e0010c8e0")
+        },
+    )
+    parsed = parse_advertisement_data(curtain_4_device._device, adv_data)
+    assert parsed is not None
+    curtain_4_device.update_from_advertisement(parsed)
+    assert curtain_4_device.is_calibrated() is True
     assert await curtain_4_device.get_basic_info() == {
         "battery": 78,
         "firmware": 0.6,

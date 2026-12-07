@@ -23,8 +23,10 @@ class SwitchbotCurtain4(SwitchbotEncryptedDevice):
         return self._get_adv_value("inMotion")
 
     def is_calibrated(self) -> bool | None:
-        """Return the last calibration reading, or None before a successful read."""
-        return self._calibrated
+        """Return connected calibration if read, otherwise the advertised value."""
+        if self._calibrated is not None:
+            return self._calibrated
+        return self._get_adv_value("calibration")
 
     async def get_basic_info(self) -> dict[str, bool | float | int] | None:
         """Read motor status over the encrypted connection."""
