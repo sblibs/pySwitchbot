@@ -5,12 +5,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..const import SwitchbotModel
 from ..models import SwitchBotAdvertisement
 from .base_cover import COVER_COMMAND, COVER_EXT_SUM_KEY, SwitchbotBaseCover
 from .device import REQ_HEADER, update_after_operation
 
 # For second element of open and close arrs we should add two bytes i.e. ff00
-# First byte [ff] stands for speed (00 or ff - normal, 01 - slow) *
+# First byte [ff] stands for speed (00 - normal, 01 - slow, ff - device default) *
 # * Only for curtains 3. For other models use ff
 # Second byte [00] is a command (00 - open, 64 - close)
 OPEN_KEYS = [
@@ -67,18 +68,14 @@ class SwitchbotCurtain(SwitchbotBaseCover):
         """Send open command. Speed 255 - normal, 1 - slow"""
         self._is_opening = True
         self._is_closing = False
-        return await self._send_multiple_commands(
-            [OPEN_KEYS[0], f"{OPEN_KEYS[1]}{speed:02X}00"]
-        )
+        return await self._send_move(OPEN_KEYS[0], f"{OPEN_KEYS[1]}{speed:02X}00")
 
     @update_after_operation
     async def close(self, speed: int = 255) -> bool:
         """Send close command. Speed 255 - normal, 1 - slow"""
         self._is_closing = True
         self._is_opening = False
-        return await self._send_multiple_commands(
-            [CLOSE_KEYS[0], f"{CLOSE_KEYS[1]}{speed:02X}64"]
-        )
+        return await self._send_move(CLOSE_KEYS[0], f"{CLOSE_KEYS[1]}{speed:02X}64")
 
     @update_after_operation
     async def stop(self) -> bool:
@@ -93,7 +90,24 @@ class SwitchbotCurtain(SwitchbotBaseCover):
         self._update_motion_direction(
             True, self._get_adv_value("position"), direction_adjusted_position
         )
-        return await super().set_position(position, speed)
+        return await self._send_move(
+            f"{POSITION_KEYS[0]}{direction_adjusted_position:02X}",
+            f"{POSITION_KEYS[1]}{speed:02X}{direction_adjusted_position:02X}",
+        )
+
+    async def _send_move(self, legacy_key: str, extended_key: str) -> bool:
+        """Send a move command, using only the extended key on Curtain 3."""
+        # Curtain 3 starts moving at its app-default speed on the legacy key and
+        # then ignores the speed byte of the extended key sent after it.
+        if self._is_curtain_3():
+            return await self._send_multiple_commands([extended_key])
+        return await self._send_multiple_commands([legacy_key, extended_key])
+
+    def _is_curtain_3(self) -> bool:
+        return bool(
+            self._sb_adv_data
+            and self._sb_adv_data.data.get("modelName") == SwitchbotModel.CURTAIN_3
+        )
 
     def get_position(self) -> Any:
         """Return cached position (0-100) of Curtain."""
