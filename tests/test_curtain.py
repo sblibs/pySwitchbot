@@ -10,11 +10,13 @@ from switchbot.devices.base_cover import COVER_EXT_SUM_KEY
 from .test_adv_parser import generate_advertisement_data, generate_ble_device
 
 
-def create_device_for_command_testing(calibration=True, reverse_mode=False):
+def create_device_for_command_testing(
+    calibration=True, reverse_mode=False, model=SwitchbotModel.CURTAIN
+):
     ble_device = generate_ble_device("aa:bb:cc:dd:ee:ff", "any")
     curtain_device = curtain.SwitchbotCurtain(ble_device, reverse_mode=reverse_mode)
     curtain_device.update_from_advertisement(
-        make_advertisement_data(ble_device, True, 50, calibration)
+        make_advertisement_data(ble_device, True, 50, calibration, model)
     )
     curtain_device._send_multiple_commands = AsyncMock()
     curtain_device.update = AsyncMock()
@@ -22,7 +24,11 @@ def create_device_for_command_testing(calibration=True, reverse_mode=False):
 
 
 def make_advertisement_data(
-    ble_device: BLEDevice, in_motion: bool, position: int, calibration: bool = True
+    ble_device: BLEDevice,
+    in_motion: bool,
+    position: int,
+    calibration: bool = True,
+    model: SwitchbotModel = SwitchbotModel.CURTAIN,
 ):
     """Set advertisement data with defaults."""
     return SwitchBotAdvertisement(
@@ -40,7 +46,7 @@ def make_advertisement_data(
             "isEncrypted": False,
             "model": "c",
             "modelFriendlyName": "Curtain",
-            "modelName": SwitchbotModel.CURTAIN,
+            "modelName": model,
         },
         device=ble_device,
         rssi=-80,
@@ -501,3 +507,35 @@ def test_service_data_with_same_model_keeps_stored_advertisement():
     assert curtain_device.data == passive.data | {
         "data": passive.data["data"] | {"calibration": True, "battery": 88}
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "args", "keys"),
+    [
+        ("open", (), ["570f4501010100", "570f450105FF00"]),
+        ("close", (1,), ["570f4501010164", "570f4501050164"]),
+        ("set_position", (30, 0), ["570f4501010146", "570f4501050046"]),
+    ],
+)
+async def test_curtain_sends_legacy_and_extended_keys(method, args, keys):
+    curtain_device = create_device_for_command_testing(reverse_mode=True)
+    await getattr(curtain_device, method)(*args)
+    curtain_device._send_multiple_commands.assert_awaited_once_with(keys)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "args", "keys"),
+    [
+        ("open", (), ["570f450105FF00"]),
+        ("close", (1,), ["570f4501050164"]),
+        ("set_position", (30, 0), ["570f4501050046"]),
+    ],
+)
+async def test_curtain_3_sends_only_extended_key(method, args, keys):
+    curtain_device = create_device_for_command_testing(
+        reverse_mode=True, model=SwitchbotModel.CURTAIN_3
+    )
+    await getattr(curtain_device, method)(*args)
+    curtain_device._send_multiple_commands.assert_awaited_once_with(keys)
