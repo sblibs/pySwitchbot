@@ -3,11 +3,12 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock, call, patch
 
 import pytest
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from switchbot import SwitchbotLockUltra, SwitchbotModel
 from switchbot.const.lock import LockStatus, QuickKeyFunction
 from switchbot.devices import lock
-from switchbot.devices.device import SwitchbotOperationError
+from switchbot.devices.device import AESMode, SwitchbotOperationError
 from switchbot.models import SwitchBotAdvertisement
 
 from .test_adv_parser import generate_ble_device
@@ -1710,3 +1711,36 @@ async def test_set_quick_key_absent_response_raises(response: bytes | None):
         pytest.raises(SwitchbotOperationError, match="Sending command failed"),
     ):
         await device.set_quick_key(enabled=True)
+
+
+@pytest.mark.parametrize("iv_offset", [0, 1])
+def test_lock_notification_gcm_iv(iv_offset: int) -> None:
+    """Notifications are decrypted with the current or the next GCM IV."""
+    device = create_device_for_command_testing(SwitchbotModel.LOCK_ULTRA)
+    device.update_from_advertisement(
+        SwitchBotAdvertisement(
+            device._device.address,
+            {"data": {"status": LockStatus.UNLOCKED}},
+            device._device,
+            -60,
+        )
+    )
+    iv = bytes(range(12))
+    device._iv = iv
+    device._encryption_mode = AESMode.GCM
+    used_iv = (int.from_bytes(iv, "big") + iv_offset).to_bytes(12, "big")
+    encryptor = Cipher(
+        algorithms.AES128(device._encryption_key), modes.GCM(used_iv)
+    ).encryptor()
+    ciphertext = encryptor.update(
+        bytes([0x80 | LockStatus.LOCKING.value << 3, *[0] * 15])
+    )
+    encryptor.finalize()
+
+    with patch.object(device, "_reset_disconnect_timer"):
+        device._notification_handler(
+            0, bytearray(b"\x0f\x00" + encryptor.tag[:2] + ciphertext)
+        )
+
+    assert device.get_lock_status() is LockStatus.LOCKING
+    assert device._iv == iv

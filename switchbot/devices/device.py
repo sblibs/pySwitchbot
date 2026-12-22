@@ -1448,6 +1448,22 @@ class SwitchbotEncryptedDevice(SwitchbotDevice):
         decryptor = self._get_cipher().decryptor()
         return decryptor.update(data) + decryptor.finalize()
 
+    def _decrypt_notification(self, data: bytearray) -> bytes:
+        """Decrypt a notification, which may already use the next GCM IV."""
+        payload = data[4:]
+        if self._encryption_mode == AESMode.GCM and self._iv is not None and payload:
+            next_iv = (int.from_bytes(self._iv, "big") + 1).to_bytes(12, "big")
+            key = algorithms.AES128(self._encryption_key)
+            decryptor = Cipher(key, modes.GCM(next_iv, b"\x00" * 16)).decryptor()
+            plaintext = decryptor.update(payload)
+            encryptor = Cipher(key, modes.GCM(next_iv)).encryptor()
+            encryptor.update(plaintext)
+            encryptor.finalize()
+            # The header carries the first two bytes of the GCM tag.
+            if encryptor.tag[:2] == data[2:4]:
+                return plaintext
+        return self._decrypt(payload)
+
     def _increment_gcm_iv(self) -> None:
         """Increment GCM IV by 1 (big-endian). Called after each encrypted command."""
         if self._iv is None:

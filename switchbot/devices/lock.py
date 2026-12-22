@@ -495,7 +495,7 @@ class SwitchbotLock(SwitchbotSequenceDevice, SwitchbotEncryptedDevice):
             super()._notification_handler(_sender, data)
 
     def _update_lock_status(self, data: bytearray) -> None:
-        lock_data = self._parse_lock_data(self._decrypt(data[4:]), self._model)
+        lock_data = self._parse_lock_data(self._decrypt_notification(data), self._model)
         if lock_data is None:
             _LOGGER.debug("%s: Ignoring lock notification: %s", self.name, data.hex())
             return
