@@ -106,7 +106,7 @@ class SwitchbotEvaporativeHumidifier(SwitchbotSequenceDevice, SwitchbotEncrypted
     @update_after_operation
     async def set_mode(self, mode: HumidifierMode) -> bool:
         """Set device mode."""
-        self._validate_water_level()
+        self._validate_water_level(mode)
         self._validate_meter_binding(mode)
 
         if mode == HumidifierMode.DRYING_FILTER:
