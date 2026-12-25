@@ -258,6 +258,15 @@ async def test_set_mode(mode, command):
 
 
 @pytest.mark.asyncio
+async def test_set_drying_filter_mode_when_water_tank_empty():
+    """Test setting drying filter mode is allowed when water tank is empty."""
+    device = create_device_for_command_testing({"water_level": "empty"})
+
+    await device.set_mode(HumidifierMode.DRYING_FILTER)
+    device._send_command.assert_awaited_once_with("570f43010108")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("init_data", "result"),
     [
