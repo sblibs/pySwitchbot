@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from bleak.backends.device import BLEDevice
@@ -238,3 +238,70 @@ def test_device_passive_closing_then_stop(reverse_mode):
 
     assert curtain_device.is_opening() is False
     assert curtain_device.is_closing() is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reverse_mode", [(True), (False)])
+@pytest.mark.parametrize(
+    ("position", "response"),
+    [
+        (50, "01601701c00c2600"),
+        (50, "01401701c00c2700"),
+        (40, "01601701c00c1e00"),
+    ],
+)
+async def test_update_keeps_advertised_tilt(reverse_mode, position, response):
+    """Test polling refreshes the device without replacing the advertised tilt."""
+    ble_device = generate_ble_device("aa:bb:cc:dd:ee:ff", "any")
+    blind_device = blind_tilt.SwitchbotBlindTilt(ble_device, reverse_mode=reverse_mode)
+    blind_device.update_from_advertisement(
+        make_advertisement_data(ble_device, False, position)
+    )
+    data = bytes.fromhex(response)
+    blind_device._get_basic_info = AsyncMock(return_value=data)
+    callback = Mock()
+    blind_device.subscribe(callback)
+
+    await blind_device.update()
+
+    assert blind_device.parsed_data["tilt"] == position
+    assert blind_device.get_position() == position
+    assert blind_device.parsed_data["battery"] == data[1]
+    assert blind_device.parsed_data["firmware"] == 2.3
+    assert blind_device.poll_needed(None) is False
+    callback.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_update_uses_polled_tilt_without_advertised_tilt():
+    """Test polling supplies the tilt when none has been advertised."""
+    ble_device = generate_ble_device("aa:bb:cc:dd:ee:ff", "any")
+    blind_device = blind_tilt.SwitchbotBlindTilt(ble_device)
+    advertisement = make_advertisement_data(ble_device, False, 50)
+    advertisement.data["data"] = {}
+    blind_device.update_from_advertisement(advertisement)
+    blind_device._get_basic_info = AsyncMock(
+        return_value=bytes.fromhex("01601701c00c2600")
+    )
+
+    await blind_device.update()
+
+    assert blind_device.get_position() == 38
+
+
+@pytest.mark.asyncio
+async def test_update_without_response_keeps_state():
+    """Test a failed poll leaves the state alone."""
+    ble_device = generate_ble_device("aa:bb:cc:dd:ee:ff", "any")
+    blind_device = blind_tilt.SwitchbotBlindTilt(ble_device)
+    blind_device.update_from_advertisement(
+        make_advertisement_data(ble_device, False, 50)
+    )
+    blind_device._get_basic_info = AsyncMock(return_value=None)
+    callback = Mock()
+    blind_device.subscribe(callback)
+
+    await blind_device.update()
+
+    assert blind_device.get_position() == 50
+    callback.assert_not_called()

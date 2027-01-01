@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from switchbot.devices.device import (
@@ -106,6 +107,16 @@ class SwitchbotBlindTilt(SwitchbotBaseCover, SwitchbotSequenceDevice):
         """Return cached tilt (0-100) of Blind Tilt."""
         # To get actual tilt call update() first.
         return self._get_adv_value("tilt")
+
+    async def update(self, interface: int | None = None) -> None:
+        """Update device state, keeping the advertised tilt if there is one."""
+        if info := await self.get_basic_info():
+            # The polled value is motor travel, which only matches the tilt when closed.
+            if self._get_adv_value("tilt") is not None:
+                del info["tilt"]
+            self._last_full_update = time.monotonic()
+            self._update_parsed_data(info)
+            self._fire_callbacks()
 
     async def get_basic_info(self) -> dict[str, Any] | None:
         """Get device basic settings."""
