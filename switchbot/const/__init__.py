@@ -78,6 +78,7 @@ class SwitchbotModel(StrEnum):
     BOT = "WoHand"
     CURTAIN = "WoCurtain"
     CURTAIN_3 = "WoCurtain3"
+    CURTAIN_4 = "WoCurtain4"
     HUMIDIFIER = "WoHumi"
     # Deprecated import-only symbol; use PLUG_MINI_US or PLUG_MINI_JP to parse.
     PLUG_MINI = "WoPlug"

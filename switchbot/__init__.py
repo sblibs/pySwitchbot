@@ -56,6 +56,7 @@ from .devices.bot import Switchbot
 from .devices.bulb import SwitchbotBulb
 from .devices.ceiling_light import SwitchbotCeilingLight
 from .devices.curtain import SwitchbotCurtain
+from .devices.curtain_4 import SwitchbotCurtain4
 from .devices.device import (
     SwitchbotDevice,
     SwitchbotEncryptedDevice,
@@ -154,6 +155,7 @@ __all__ = [
     "SwitchbotCeilingLight",
     "SwitchbotCirculatorFanPro",
     "SwitchbotCurtain",
+    "SwitchbotCurtain4",
     "SwitchbotDevice",
     "SwitchbotEInkPhotoMagnet",
     "SwitchbotEncryptedDevice",
