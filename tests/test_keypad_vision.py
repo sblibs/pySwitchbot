@@ -183,6 +183,32 @@ async def test_get_password_count_no_response(adv_info: AdvTestCase) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("adv_info", "payload"),
+    [
+        (KEYPAD_VISION_PRO_INFO, b"\x04"),
+        (KEYPAD_VISION_PRO_INFO, b"\x01"),
+        (KEYPAD_VISION_PRO_INFO, b"\x01\x05\x02\x03\x00\x02"),
+        (KEYPAD_VISION_PRO_INFO, b"\x01\x05\x02\x03\x00\x02\x01"),
+        (KEYPAD_VISION_PRO_INFO, b"\x04\x05\x02\x03\x00\x02\x01\x00"),
+        (KEYPAD_VISION_INFO, b"\x04"),
+        (KEYPAD_VISION_INFO, b"\x01"),
+        (KEYPAD_VISION_INFO, b"\x01\x03\x02\x01\x01"),
+        (KEYPAD_VISION_INFO, b"\x04\x03\x02\x01\x01\x00"),
+    ],
+)
+async def test_get_password_count_short_or_nack_response(
+    adv_info: AdvTestCase, payload: bytes
+) -> None:
+    """Test getting password count returns None for short or NACK responses."""
+    device = create_device_for_command_testing(adv_info)
+
+    device._send_command.return_value = payload
+
+    assert await device.get_password_count() is None
+
+
+@pytest.mark.asyncio
 async def test_get_password_count_for_keypad_vision_pro() -> None:
     """Test getting password count for Keypad Vision Pro."""
     device = create_device_for_command_testing(KEYPAD_VISION_PRO_INFO)

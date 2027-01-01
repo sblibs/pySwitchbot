@@ -139,6 +139,13 @@ class SwitchbotKeypadVision(SwitchbotSequenceDevice, SwitchbotEncryptedDevice):
             return None
         _LOGGER.debug("Raw model %s password count data: %s", self._model, _data.hex())
 
+        min_length = 8 if self._model == SwitchbotModel.KEYPAD_VISION_PRO else 6
+        if len(_data) < min_length or _data[0] != 1:
+            _LOGGER.warning(
+                "%s: Invalid password count response: %s", self._model, _data.hex()
+            )
+            return None
+
         pin = _data[1]
         nfc = _data[2]
         fingerprint = _data[3]
