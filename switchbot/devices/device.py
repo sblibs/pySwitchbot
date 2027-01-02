@@ -1144,6 +1144,7 @@ class SwitchbotEncryptedDevice(SwitchbotDevice):
         self._iv: bytes | None = None
         self._cipher: Cipher | None = None
         self._encryption_mode: AESMode | None = None
+        self._encryption_stale = False
         super().__init__(device, None, interface, **kwargs)
         self._model = model
 
@@ -1341,6 +1342,12 @@ class SwitchbotEncryptedDevice(SwitchbotDevice):
         """Ensure encryption is initialized, must be called with operation lock held."""
         assert self._operation_lock.locked(), "Operation lock must be held"
 
+        if self._encryption_stale:
+            self._encryption_stale = False
+            self._iv = None
+            self._cipher = None
+            self._encryption_mode = None
+
         if self._iv is not None:
             return True
 
@@ -1395,6 +1402,14 @@ class SwitchbotEncryptedDevice(SwitchbotDevice):
             self._cipher = None
             self._encryption_mode = None
             await self._execute_disconnect_with_lock()
+
+    def _disconnected(self, client: BleakClientWithServiceCache) -> None:
+        """Disconnected callback; an unexpected drop invalidates the session IV."""
+        # The IV belongs to the connection. Reset it at the next command, under
+        # the operation lock, so a command still in flight is not affected.
+        if not self._expected_disconnect:
+            self._encryption_stale = True
+        super()._disconnected(client)
 
     def _get_cipher(self) -> Cipher:
         if self._cipher is None:

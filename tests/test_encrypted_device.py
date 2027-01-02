@@ -466,6 +466,80 @@ async def test_execute_disconnect_clears_encryption_state() -> None:
 
 
 @pytest.mark.asyncio
+async def test_unexpected_disconnect_reinitializes_encryption() -> None:
+    """The first command after an unexpected disconnect fetches a new IV."""
+    device = create_encrypted_device()
+    device._iv = b"\x12" * 16
+    device._encryption_mode = AESMode.CTR
+    device._expected_disconnect = False
+
+    device._disconnected(AsyncMock())
+
+    new_iv = b"\x34" * 16
+    with (
+        patch.object(device, "_send_command_locked_with_retry") as mock_send,
+        patch.object(device, "_decrypt", return_value=b"decrypted"),
+    ):
+        mock_send.side_effect = [
+            b"\x01\x00\x00\x00" + new_iv,
+            b"\x01\x00\x00\x00encrypted_response",
+        ]
+        result = await device._send_command("570200")
+
+    assert result == b"\x01decrypted"
+    assert mock_send.call_count == 2
+    assert device._iv == new_iv
+    assert device._encryption_stale is False
+
+
+@pytest.mark.asyncio
+async def test_expected_disconnect_does_not_mark_encryption_stale() -> None:
+    """An expected disconnect leaves the reset to _execute_disconnect."""
+    device = create_encrypted_device()
+    device._expected_disconnect = True
+
+    device._disconnected(AsyncMock())
+
+    assert device._encryption_stale is False
+
+
+@pytest.mark.asyncio
+async def test_unexpected_disconnect_mid_command_resets_on_next_command() -> None:
+    """A drop during a command does not clear the IV that command is using."""
+    device = create_encrypted_device()
+    old_iv = b"\x12" * 16
+    new_iv = b"\x34" * 16
+    device._iv = old_iv
+    device._encryption_mode = AESMode.CTR
+    device._expected_disconnect = False
+    sent: list[bytearray] = []
+
+    async def fake_send(
+        key: str, command: bytearray, retry: int, max_attempts: int
+    ) -> bytes:
+        sent.append(command)
+        if len(sent) == 1:
+            device._disconnected(AsyncMock())
+            return b"\x05"
+        if len(sent) == 2:
+            return b"\x01\x00\x00\x00" + new_iv
+        return b"\x01\x00\x00\x00data"
+
+    with (
+        patch.object(device, "_send_command_locked_with_retry", side_effect=fake_send),
+        patch.object(device, "_decrypt", return_value=b""),
+    ):
+        first = await device._send_command("570200")
+        assert device._iv == old_iv
+        second = await device._send_command("570200")
+
+    assert first == b"\x05"
+    assert second == b"\x01"
+    assert len(sent) == 3
+    assert device._iv == new_iv
+
+
+@pytest.mark.asyncio
 async def test_concurrent_commands_with_same_device() -> None:
     """Test multiple concurrent commands on the same device."""
     device = create_encrypted_device()
